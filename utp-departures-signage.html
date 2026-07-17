@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UTP Wayfinding — ป้ายบอกทางขึ้นเครื่อง</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@500;600;700&family=Sarabun:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
+
+  :root{
+    --bg:        #072A46;
+    --sign:      #0A3D62;
+    --sign-2:    #0E4A76;
+    --yellow:    #FFC72C;
+    --yellow-dim:#8A6B1E;
+    --paper:     #F3F1EA;
+    --paper-dim: #DFDACB;
+    --green:     #2F8F5B;
+    --red:       #E14B4B;
+    --steel:     #8CA0B3;
+    --ink:       #0A1F30;
+    --font-sign: 'Kanit', sans-serif;
+    --font-th:   'Sarabun', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html{ scroll-behavior:smooth; }
+  body{ background: var(--bg); color: var(--paper); font-family: var(--font-th); font-size: 16px; line-height:1.6; }
+  .wrap{ max-width: 960px; margin:0 auto; padding: 0 20px 80px; }
+  button{ font-family:inherit; }
+  button:focus-visible, [tabindex]:focus-visible{ outline: 3px solid var(--yellow); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce){ *{ animation-duration:0.01ms !important; transition-duration:0.01ms !important; } }
+
+  /* ============ TOP BAR ============ */
+  .topbar{ display:flex; justify-content:space-between; align-items:center; padding: 18px 20px; max-width:960px; margin:0 auto; }
+  .brand{ font-family: var(--font-sign); font-weight:700; font-size:15px; letter-spacing:0.04em; display:flex; align-items:center; gap:8px; }
+  .brand .icao{ width:26px; height:26px; }
+  .topbar .clock{ font-family: var(--font-mono); font-size:14px; color: var(--steel); }
+
+  /* ============ HERO SIGN PANEL ============ */
+  .sign-outer{ padding: 6px 20px 0; }
+  .sign-panel{
+    max-width: 960px; margin: 0 auto; background: var(--sign); border: 3px solid var(--yellow);
+    border-radius: 14px; padding: 30px clamp(20px,4vw,44px); position: relative; overflow:hidden;
+    box-shadow: 0 24px 60px -30px rgba(0,0,0,0.7);
+  }
+  .sign-panel::before{
+    content:''; position:absolute; inset:0; background:
+      repeating-linear-gradient(135deg, rgba(255,255,255,0.02) 0 2px, transparent 2px 26px);
+    pointer-events:none;
+  }
+  .sign-grid{ display:grid; grid-template-columns: auto 1fr; gap: clamp(16px,5vw,44px); align-items:center; position:relative; }
+  .arrow-box{ width: clamp(90px,16vw,130px); height: clamp(90px,16vw,130px); display:flex; align-items:center; justify-content:center; }
+  #arrowSvg{ width:100%; height:100%; transition: transform 0.55s cubic-bezier(.4,1.4,.4,1); }
+  .sign-text .kicker{ font-family: var(--font-mono); font-size: 12px; letter-spacing:0.14em; text-transform:uppercase; color: var(--steel); }
+  .sign-text .gateline{ font-family: var(--font-sign); font-weight:700; font-size: clamp(30px,6.5vw,52px); color:#fff; line-height:1.05; margin-top:4px; }
+  .sign-text .gateline b{ color: var(--yellow); }
+  .sign-text .flightline{ font-family: var(--font-sign); font-weight:500; font-size: clamp(15px,2.6vw,19px); color: var(--paper); margin-top:8px; }
+  .sign-text .flightline .code{ font-family: var(--font-mono); color: var(--yellow); font-weight:600; }
+  .status-chip{
+    display:inline-flex; align-items:center; gap:6px; margin-top:12px; font-family: var(--font-mono); font-size:12.5px;
+    font-weight:600; padding: 5px 13px; border-radius: 20px; letter-spacing:0.03em;
+  }
+  .status-chip::before{ content:''; width:7px; height:7px; border-radius:50%; }
+  .status-chip.on-time{ background: rgba(47,143,91,0.22); color:#6FD79A; } .status-chip.on-time::before{ background:#6FD79A; }
+  .status-chip.boarding{ background: rgba(255,199,44,0.18); color: var(--yellow); } .status-chip.boarding::before{ background: var(--yellow); }
+  .status-chip.final{ background: rgba(225,75,75,0.2); color:#FF8A8A; } .status-chip.final::before{ background:#FF8A8A; }
+  .status-chip.delayed{ background: rgba(225,75,75,0.14); color:#E8A48A; } .status-chip.delayed::before{ background:#E8A48A; }
+
+  /* ============ BOARDING PASS CAROUSEL ============ */
+  section{ padding-top: 42px; }
+  .section-head{ display:flex; align-items:baseline; gap:10px; margin-bottom:16px; }
+  .section-head .tag{ font-family: var(--font-mono); font-size:11px; color: var(--yellow); border:1px solid var(--yellow-dim); padding:2px 7px; border-radius:3px; }
+  .section-head h2{ font-family: var(--font-sign); font-size:19px; font-weight:600; color:#fff; }
+
+  .pass-scroll{ display:flex; gap:14px; overflow-x:auto; padding: 4px 4px 14px; scroll-snap-type: x proximity; -webkit-overflow-scrolling:touch; }
+  .pass-scroll::-webkit-scrollbar{ height:6px; }
+  .pass-scroll::-webkit-scrollbar-thumb{ background: var(--sign-2); border-radius:4px; }
+
+  .pass{
+    scroll-snap-align:start; flex: 0 0 250px; background: var(--paper); color: var(--ink); border-radius:10px;
+    display:grid; grid-template-columns: 1fr 46px; position:relative; cursor:pointer; border: 2px solid transparent;
+    transition: border-color .15s ease, transform .15s ease;
+  }
+  .pass:hover{ transform: translateY(-2px); }
+  .pass.selected{ border-color: var(--yellow); }
+  .pass-main{ padding: 14px 16px; }
+  .pass-main .p-time{ font-family: var(--font-mono); font-size:13px; color:#5C6B78; }
+  .pass-main .p-dest{ font-family: var(--font-sign); font-weight:600; font-size:17px; margin-top:2px; }
+  .pass-main .p-code{ font-family: var(--font-mono); font-size:12px; color: var(--sign-2); margin-top:6px; font-weight:600; }
+  .pass-main .p-status{ font-family: var(--font-mono); font-size:11px; font-weight:600; margin-top:8px; display:inline-block; padding:2px 8px; border-radius:10px; }
+  .p-status.on-time{ background:rgba(47,143,91,0.15); color:#227048; }
+  .p-status.boarding{ background:rgba(255,199,44,0.28); color:#8A6B1E; }
+  .p-status.final{ background:rgba(225,75,75,0.16); color:#B23434; }
+  .p-status.delayed{ background:rgba(225,75,75,0.12); color:#B26A34; }
+  .pass-stub{
+    border-left: 2px dashed var(--paper-dim); display:flex; align-items:center; justify-content:center;
+    font-family: var(--font-mono); font-weight:700; font-size:15px; color: var(--sign-2); writing-mode: vertical-rl;
+    position:relative;
+  }
+  .pass-stub::before, .pass-stub::after{ content:''; position:absolute; left:-6px; width:12px; height:12px; border-radius:50%; background: var(--bg); }
+  .pass-stub::before{ top:-6px; } .pass-stub::after{ bottom:-6px; }
+
+  /* ============ WAYFINDING STEPS ============ */
+  .steps-strip{ display:flex; flex-direction:column; gap:10px; }
+  .step-sign{
+    background: var(--sign); border-radius:8px; padding:14px 18px; display:grid; grid-template-columns: 40px 1fr auto;
+    align-items:center; gap:14px; border-left: 4px solid var(--yellow);
+  }
+  .step-sign .step-arrow{ width:30px; height:30px; }
+  .step-sign .step-label{ font-family: var(--font-sign); font-weight:600; font-size:15px; color:#fff; }
+  .step-sign .step-sub{ font-family: var(--font-mono); font-size:12px; color: var(--steel); margin-top:2px; }
+  .step-sign .step-chip{ font-family: var(--font-mono); font-size:13px; color: var(--yellow); font-weight:600; white-space:nowrap; }
+
+  /* ============ AMENITY PICTOGRAMS ============ */
+  .pict-grid{ display:grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap:12px; }
+  .pict-card{ background: var(--sign); border-radius:8px; padding:16px; text-align:center; }
+  .pict-badge{ width:46px; height:46px; margin: 0 auto 10px; background: var(--yellow); border-radius:8px; display:flex; align-items:center; justify-content:center; }
+  .pict-card h3{ font-family: var(--font-sign); font-size:14px; font-weight:600; color:#fff; }
+  .pict-card p{ font-size:12.5px; color: var(--steel); margin-top:3px; }
+
+  /* ============ TIPS ============ */
+  .tip-list{ display:flex; flex-direction:column; }
+  .tip-item{ display:grid; grid-template-columns: 34px 1fr; gap:12px; padding:14px 0; border-bottom:1px solid rgba(255,255,255,0.06); }
+  .tip-item h3{ font-family: var(--font-sign); font-size:15px; font-weight:600; color:#fff; margin-bottom:3px; }
+  .tip-item p{ font-size:14px; color: var(--steel); }
+
+  footer{ margin-top:50px; padding-top:16px; border-top:1px dashed rgba(255,255,255,0.1); font-family: var(--font-mono); font-size:11.5px; color: var(--steel); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+
+  @media (max-width: 560px){
+    .sign-grid{ grid-template-columns: 1fr; justify-items:center; text-align:center; }
+    .step-sign{ grid-template-columns: 32px 1fr; }
+    .step-sign .step-chip{ grid-column: 2; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <svg class="icao" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="none" stroke="#FFC72C" stroke-width="1.6"/><path d="M13 5 L13 21 M6 11 L13 8 L20 11 M9 21 L17 21" stroke="#F3F1EA" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    UTP · WAYFINDING
+  </div>
+  <div class="clock" id="clockNow"></div>
+</div>
+
+<div class="sign-outer">
+  <div class="sign-panel">
+    <div class="sign-grid">
+      <div class="arrow-box">
+        <svg id="arrowSvg" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+          <path d="M50 18 L50 74 M28 40 L50 18 L72 40" fill="none" stroke="#FFC72C" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="sign-text">
+        <div class="kicker">Next Gate</div>
+        <div class="gateline">GATE <b id="heroGate">1</b></div>
+        <div class="flightline"><span class="code" id="heroCode">VZ331</span> <span id="heroDest">· เชียงใหม่</span></div>
+        <span class="status-chip on-time" id="heroStatus">ตรงเวลา</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <section>
+    <div class="section-head"><span class="tag">SELECT</span><h2>เลือกเที่ยวบินของคุณ</h2></div>
+    <div class="pass-scroll" id="passScroll"></div>
+  </section>
+
+  <section>
+    <div class="section-head"><span class="tag">WALK</span><h2>เส้นทางจากจุดตรวจไปเกทนี้</h2></div>
+    <div class="steps-strip" id="stepsStrip"></div>
+  </section>
+
+  <section>
+    <div class="section-head"><span class="tag">NEAR</span><h2>สิ่งอำนวยความสะดวกใกล้เกทนี้</h2></div>
+    <div class="pict-grid" id="pictGrid"></div>
+  </section>
+
+  <section>
+    <div class="section-head"><span class="tag">TIP</span><h2>ก่อนถึงเวลาปิดประตู</h2></div>
+    <div class="tip-list">
+      <div class="tip-item">
+        <svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="11" fill="none" stroke="#FFC72C" stroke-width="2"/><path d="M13 7 L13 13 L17 15" stroke="#FFC72C" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        <div><h3>ไปถึงเกทก่อนเวลาปิดประตู 20 นาที</h3><p>ประตูขึ้นเครื่องมักปิดก่อนเวลาบินจริง 20-30 นาที โดยเฉพาะเที่ยวบินเช่าเหมาลำ</p></div>
+      </div>
+      <div class="tip-item">
+        <svg width="26" height="26" viewBox="0 0 26 26"><rect x="4" y="6" width="18" height="14" rx="2" fill="none" stroke="#6FD79A" stroke-width="2"/><path d="M4 10 L22 10" stroke="#6FD79A" stroke-width="2"/></svg>
+        <div><h3>เช็คเกทอีกครั้งก่อนเดิน</h3><p>เกทอาจเปลี่ยนกะทันหัน ดูจากป้ายในอาคารหรือประกาศเสียงตามสายก่อนออกเดิน</p></div>
+      </div>
+      <div class="tip-item">
+        <svg width="26" height="26" viewBox="0 0 26 26"><path d="M6 20 Q13 4 20 20" stroke="#FF8A8A" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="6" cy="20" r="2.4" fill="#6FD79A"/><circle cx="20" cy="20" r="2.4" fill="#FF8A8A"/></svg>
+        <div><h3>โซน B เดินไกลกว่าที่คิด</h3><p>เกท 4-6 อยู่พ้นจุดดิวตี้ฟรี ถ้าเดินทางกับเด็กหรือผู้สูงอายุ กันเวลาเผื่อเพิ่ม</p></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>UTP WAYFINDING SIGNAGE</span>
+    <span>ข้อมูลเที่ยวบิน เวลา และเกทเป็นข้อมูลจำลองเพื่อการสาธิต ไม่ใช่ข้อมูลจริง โปรดยืนยันกับสายการบินเสมอ</span>
+  </footer>
+
+</div>
+
+<script>
+const flights = [
+  { code:'VZ331', dest:'เชียงใหม่', time:'09:15', gate:1, status:'final',    statusLabel:'ปิดประตู' },
+  { code:'FD512', dest:'ภูเก็ต',   time:'09:40', gate:3, status:'boarding', statusLabel:'เรียกขึ้นเครื่อง' },
+  { code:'XJ908', dest:'กระบี่',   time:'10:05', gate:2, status:'on-time',  statusLabel:'ตรงเวลา' },
+  { code:'TG4102',dest:'อุดรธานี', time:'10:30', gate:4, status:'on-time',  statusLabel:'ตรงเวลา' },
+  { code:'9C8663',dest:'หนานหนิง', time:'11:00', gate:5, status:'delayed',  statusLabel:'ล่าช้า 25 นาที' },
+  { code:'VZ345', dest:'ขอนแก่น', time:'11:20', gate:6, status:'on-time',  statusLabel:'ตรงเวลา' },
+  { code:'FD520', dest:'เชียงราย', time:'11:45', gate:1, status:'on-time',  statusLabel:'ตรงเวลา' },
+];
+
+// arrowDeg: rotation of the up-arrow to point toward the gate; turnLabel: human direction; steps: sequence from checkpoint
+const gateInfo = {
+  1: { zone:'A', walkMin:3, walkM:180, arrowDeg:-55, turn:'เลี้ยวซ้าย', steps:[
+        {label:'ตรงไปจากจุดตรวจ', sub:'ผ่านร้านค้าปลอดภาษี', chip:'80 ม.', arrowDeg:0},
+        {label:'เลี้ยวซ้ายเข้าโซน A', sub:'ตามป้ายสีเหลือง GATE 1-3', chip:'100 ม.', arrowDeg:-70} ] },
+  2: { zone:'A', walkMin:4, walkM:230, arrowDeg:-30, turn:'เฉียงซ้าย', steps:[
+        {label:'ตรงไปจากจุดตรวจ', sub:'ผ่านร้านค้าปลอดภาษี', chip:'80 ม.', arrowDeg:0},
+        {label:'เฉียงซ้ายเข้าโซน A', sub:'เกท 2 อยู่กลางโซน', chip:'150 ม.', arrowDeg:-35} ] },
+  3: { zone:'A', walkMin:5, walkM:290, arrowDeg:0, turn:'ตรงไป', steps:[
+        {label:'ตรงไปตลอดทาง', sub:'ผ่านร้านกาแฟฝั่งซ้ายมือ', chip:'290 ม.', arrowDeg:0} ] },
+  4: { zone:'B', walkMin:8, walkM:470, arrowDeg:25, turn:'เฉียงขวา', steps:[
+        {label:'ตรงไปผ่านดิวตี้ฟรี', sub:'ทางเดินยาวกลางอาคาร', chip:'320 ม.', arrowDeg:0},
+        {label:'เฉียงขวาเข้าโซน B', sub:'ผ่านศูนย์อาหารทางขวา', chip:'150 ม.', arrowDeg:30} ] },
+  5: { zone:'B', walkMin:9, walkM:520, arrowDeg:50, turn:'เลี้ยวขวา', steps:[
+        {label:'ตรงไปผ่านดิวตี้ฟรี', sub:'ทางเดินยาวกลางอาคาร', chip:'320 ม.', arrowDeg:0},
+        {label:'เลี้ยวขวาเข้าโซน B', sub:'เกท 5 อยู่ถัดจากห้องละหมาด', chip:'200 ม.', arrowDeg:55} ] },
+  6: { zone:'B', walkMin:10,walkM:580, arrowDeg:65, turn:'เลี้ยวขวาสุดทาง', steps:[
+        {label:'ตรงไปผ่านดิวตี้ฟรี', sub:'ทางเดินยาวกลางอาคาร', chip:'320 ม.', arrowDeg:0},
+        {label:'เลี้ยวขวาสุดทางเดิน', sub:'เกทสุดท้ายของโซน B', chip:'260 ม.', arrowDeg:70} ] },
+};
+
+const amenitiesByZone = {
+  A: [
+    { name:'กาแฟ', desc:'ตรงข้ามเกท 2', icon:'cup' },
+    { name:'จุดชาร์จ', desc:'ทุกที่นั่งรอ', icon:'plug' },
+    { name:'ของฝาก', desc:'สินค้าท้องถิ่น', icon:'bag' },
+  ],
+  B: [
+    { name:'ศูนย์อาหาร', desc:'ก่อนถึงเกท 4', icon:'food' },
+    { name:'ดิวตี้ฟรี', desc:'ระหว่างทางเกท 5-6', icon:'bag' },
+    { name:'ห้องละหมาด', desc:'ถัดจากเกท 4', icon:'plug' },
+  ],
+};
+
+const pictIcons = {
+  cup:  `<svg width="24" height="24" viewBox="0 0 26 26"><path d="M6 8 L18 8 L17 18 Q12 21 7 18 Z" fill="none" stroke="#0A1F30" stroke-width="2"/><path d="M18 10 Q22 10 22 13 Q22 16 18 16" fill="none" stroke="#0A1F30" stroke-width="2"/></svg>`,
+  plug: `<svg width="24" height="24" viewBox="0 0 26 26"><rect x="9" y="4" width="8" height="10" rx="2" fill="none" stroke="#0A1F30" stroke-width="2"/><path d="M13 14 L13 20" stroke="#0A1F30" stroke-width="2"/><path d="M8 20 L18 20" stroke="#0A1F30" stroke-width="2"/></svg>`,
+  bag:  `<svg width="24" height="24" viewBox="0 0 26 26"><rect x="5" y="9" width="16" height="12" rx="2" fill="none" stroke="#0A1F30" stroke-width="2"/><path d="M9 9 L9 6 Q9 3 13 3 Q17 3 17 6 L17 9" fill="none" stroke="#0A1F30" stroke-width="2"/></svg>`,
+  food: `<svg width="24" height="24" viewBox="0 0 26 26"><path d="M7 3 L7 12 M5 3 L5 8 Q5 10 7 10 M9 3 L9 8 Q9 10 7 10" stroke="#0A1F30" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M18 3 Q15 5 15 9 Q15 12 18 12 L18 22" stroke="#0A1F30" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`,
+};
+
+let selectedCode = flights[0].code;
+
+function renderHero(f){
+  const info = gateInfo[f.gate];
+  document.getElementById('heroGate').textContent = f.gate;
+  document.getElementById('heroCode').textContent = f.code;
+  document.getElementById('heroDest').textContent = '· ' + f.dest;
+  const chip = document.getElementById('heroStatus');
+  chip.className = 'status-chip ' + f.status;
+  chip.textContent = f.statusLabel;
+  document.getElementById('arrowSvg').style.transform = `rotate(${info.arrowDeg}deg)`;
+}
+
+function renderPasses(){
+  const scroll = document.getElementById('passScroll');
+  scroll.innerHTML = flights.map(f => `
+    <div class="pass ${f.code===selectedCode?'selected':''}" data-code="${f.code}" tabindex="0" role="button" aria-label="เที่ยวบิน ${f.code} ไป ${f.dest}">
+      <div class="pass-main">
+        <div class="p-time">${f.time} น.</div>
+        <div class="p-dest">${f.dest}</div>
+        <div class="p-code">${f.code} · เกท ${f.gate}</div>
+        <span class="p-status ${f.status}">${f.statusLabel}</span>
+      </div>
+      <div class="pass-stub">${f.code}</div>
+    </div>
+  `).join('');
+  scroll.querySelectorAll('.pass').forEach(p => {
+    p.addEventListener('click', () => selectFlight(p.dataset.code));
+    p.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); selectFlight(p.dataset.code); } });
+  });
+}
+
+function renderSteps(f){
+  const info = gateInfo[f.gate];
+  document.getElementById('stepsStrip').innerHTML = info.steps.map(s => `
+    <div class="step-sign">
+      <svg class="step-arrow" viewBox="0 0 100 100" style="transform:rotate(${s.arrowDeg}deg)">
+        <path d="M50 18 L50 74 M28 40 L50 18 L72 40" fill="none" stroke="#FFC72C" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="step-label">${s.label}</div>
+        <div class="step-sub">${s.sub}</div>
+      </div>
+      <div class="step-chip">${s.chip}</div>
+    </div>
+  `).join('') + `
+    <div class="step-sign" style="border-left-color:#6FD79A;">
+      <svg class="step-arrow" viewBox="0 0 100 100"><circle cx="50" cy="50" r="20" fill="none" stroke="#6FD79A" stroke-width="9"/><path d="M40 50 L47 58 L62 42" fill="none" stroke="#6FD79A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <div class="step-label">ถึงเกท ${f.gate}</div>
+        <div class="step-sub">รวมเวลาเดิน ~${info.walkMin} นาที · ${info.walkM} ม.</div>
+      </div>
+      <div class="step-chip">โซน ${info.zone}</div>
+    </div>
+  `;
+}
+
+function renderAmenities(f){
+  const zone = gateInfo[f.gate].zone;
+  document.getElementById('pictGrid').innerHTML = amenitiesByZone[zone].map(a => `
+    <div class="pict-card">
+      <div class="pict-badge">${pictIcons[a.icon]}</div>
+      <h3>${a.name}</h3>
+      <p>${a.desc}</p>
+    </div>
+  `).join('');
+}
+
+function selectFlight(code){
+  const f = flights.find(x => x.code === code);
+  if(!f) return;
+  selectedCode = code;
+  renderHero(f);
+  renderPasses();
+  renderSteps(f);
+  renderAmenities(f);
+}
+
+function updateClock(){
+  document.getElementById('clockNow').textContent = new Date().toLocaleTimeString('th-TH', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+selectFlight(selectedCode);
+</script>
+
+</body>
+</html>
